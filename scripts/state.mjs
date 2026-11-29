@@ -616,7 +616,7 @@ export async function clearHiddenSpellIdentity(castId) {
 export function initializeStateApi() {
   globalThis.pf15DiscoveryVeil = {
     moduleId: MODULE_ID,
-    version: "0.8.0",
+    version: "0.8.1",
     status: "perception-gate+requests+spell-identification+discovery-panel+stripped-effects",
     // Read-only console helpers (no secrets): for manual checks.
     _state: { readPublicRegistry, getPerceptionGate, getSpellGate, isActiveGMClient, getCurrentWorldIdOrNull }

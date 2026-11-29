@@ -34,7 +34,7 @@ Whispers are private at the table, not from a browser console: Foundry 13 delive
 
 - GM-only Token-HUD controls: **Mark Undetected**, **Manage who has spotted this**, **Reveal to all players**, **Clear discovery gate**.
 - The base hide uses Foundry's native token `hidden` flag (the GM still sees it). The module records the token's prior hidden state and only restores it on clear/reveal — it never unhides a token you had already hidden for another reason.
-- Spotted players see the creature via a per-client display override; the public registry stores only safe state (gate existence, who has spotted, prior-hidden/ownership flags) — never hidden DCs or identities.
+- Spotted players see the creature via a per-client display override (0.8.1: drawn at the token's own opacity; before that, Foundry 13 left it fully transparent for them); the public registry stores only safe state (gate existence, who has spotted, prior-hidden/ownership flags) — never hidden DCs or identities.
 - **Combat (0.7.8):** an undetected creature's **initiative roll is posted GM-only** automatically, however it is rolled (pf1's dialog, skip-dialog, or "roll NPCs"); players see "*GM* privately rolled some dice". A combatant added **after** you mark the token is recorded too, so **Reveal to all** and **Clear** bring its tracker row back.
 - **Limit:** a player who has spotted the creature sees the token, but **not its combat-tracker row**, until you Reveal to all. Foundry never sends a hidden combatant to a player's tracker.
 - Enable in **Manage Modules**, then turn on the **"Enable Perception Reveals"** setting.
@@ -132,8 +132,13 @@ with no roll; above it, the player is asked to roll as before.
 
 ## Current Status
 
-Version `0.8.0` (Foundry `13.351` / PF1 `11.11`):
+Version `0.8.1` (Foundry `13.351` / PF1 `11.11`):
 
+- **Seen When Spotted (0.8.1)** — fix: a player who had spotted an undetected creature could not see
+  its token. Foundry 13 prepares a hidden token with opacity 0 on player screens, and the module's
+  display override (since 0.2.0) made the token visible without restoring its opacity, so it drew
+  fully transparent. Spotted tokens now draw at the token's own opacity, and stay that way when
+  Foundry redraws them. Players who have not spotted it, and the GM's view, are unchanged.
 - **Beneath Notice (0.8.0)** — the passive tier (TD-48) and gate cleanup (TD-49):
   - **Passive Perception:** Mark Undetected rolls a hidden Stealth DC (no chat card; Shift-click to
     type one) and spots every watcher whose 10 + Perception meets it. The Request dialog skips
