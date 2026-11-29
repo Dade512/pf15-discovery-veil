@@ -102,3 +102,46 @@ export function maskedRollMode(current) {
 export function castPostsCard(shared) {
   return !!shared?.chatMessage && !shared?.scriptData?.hideChat;
 }
+
+/**
+ * Options for a broker's player roll (0.8.0, TD-48 d). With the "Hidden
+ * information rolls" setting on, the roll is blind: the player rolls but only
+ * the GM sees the result. pf1's dialog pre-selects the mode; the player may
+ * still change it.
+ * @param {boolean} hiddenInfo
+ * @returns {object}
+ */
+export function brokerRollOptions(hiddenInfo) {
+  return hiddenInfo ? { rollMode: "blindroll" } : {};
+}
+
+/**
+ * What "Clear resolved" removes (0.8.0, TD-49). Live gates stay: an undetected
+ * gate whose token exists, a masked gate whose card exists. A private spell
+ * identity goes only once its card is gone, so a revealed cast keeps its GM
+ * numbers while its card is in chat. Chat cards are never part of the plan.
+ * @param {{perception: object, perceptionDCKeys: string[], spells: object,
+ *          spellIdentityIds: string[], tokenExists: (key:string) => boolean,
+ *          cardExists: (castId:string) => boolean}} args
+ * @returns {{perception: Array<{key:string, tokenPresent:boolean}>, perceptionDCs: string[],
+ *            spellGates: string[], spellIdentities: string[]}}
+ */
+export function resolvedSweepPlan({ perception, perceptionDCKeys, spells, spellIdentityIds, tokenExists, cardExists }) {
+  const per = perception ?? {};
+  const sp = spells ?? {};
+  const plan = { perception: [], perceptionDCs: [], spellGates: [], spellIdentities: [] };
+  for ( const [key, gate] of Object.entries(per) ) {
+    const tokenPresent = !!tokenExists(key);
+    if ( (gate?.state === "globallyRevealed") || !tokenPresent ) plan.perception.push({ key, tokenPresent });
+  }
+  for ( const key of perceptionDCKeys ?? [] ) {
+    if ( !(key in per) ) plan.perceptionDCs.push(key);
+  }
+  for ( const [castId, gate] of Object.entries(sp) ) {
+    if ( (gate?.state === "globallyRevealed") || !cardExists(castId) ) plan.spellGates.push(castId);
+  }
+  for ( const castId of spellIdentityIds ?? [] ) {
+    if ( !cardExists(castId) ) plan.spellIdentities.push(castId);
+  }
+  return plan;
+}

@@ -33,3 +33,29 @@ test("no active GM: identity is neither stored nor read", async () => {
   assert.equal(await state.setHiddenSpellIdentity("c1", { spellName: "Fireball" }), false);
   assert.equal(state.getHiddenSpellIdentity("c1"), null);
 });
+
+test("markSpotted keeps passive and affected, maps unknown to manual", async () => {
+  const stub = installStub();
+  await state.markUndetected("S1", "T1");
+  await state.markSpotted("S1", "T1", "u1", { source: "passive" });
+  await state.markSpotted("S1", "T1", "u2", { source: "affected" });
+  await state.markSpotted("S1", "T1", "u3", { source: "x" });
+  const by = stub.registry().perception["S1:T1"].spottedBy;
+  assert.deepEqual([by.u1.source, by.u2.source, by.u3.source], ["passive", "affected", "manual"]);
+});
+
+test("markIdentified keeps passive, maps affected to manual", async () => {
+  const stub = installStub();
+  await state.markMasked("c1");
+  await state.markIdentified("c1", "u1", { source: "passive" });
+  await state.markIdentified("c1", "u2", { source: "affected" });
+  const by = stub.registry().spellcasting.c1.identifiedBy;
+  assert.deepEqual([by.u1.source, by.u2.source], ["passive", "manual"]);
+});
+
+test("identity keeps the caster ref", async () => {
+  installStub();
+  await state.setHiddenSpellIdentity("c1", { spellName: "X", casterSceneId: "S", casterTokenId: "T" });
+  const id = state.getHiddenSpellIdentity("c1");
+  assert.deepEqual([id.casterSceneId, id.casterTokenId], ["S", "T"]);
+});

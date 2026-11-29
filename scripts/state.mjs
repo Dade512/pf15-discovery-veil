@@ -1,4 +1,5 @@
 import { MODULE_ID, SETTINGS, SCHEMA_VERSION } from "./module-constants.mjs";
+import { cleanSource, SPOT_SOURCES, IDENTIFY_SOURCES } from "./passive-rules.mjs";
 
 /* ============================================================
  * pf15-discovery-veil — state layer (perception + spellcasting)
@@ -333,7 +334,7 @@ export async function markSpotted(sceneId, tokenId, userId, attribution = {}) {
       actorId: attribution.actorId ?? null,
       actorName: attribution.actorName ?? null,
       round: Number.isFinite(attribution.round) ? attribution.round : null,
-      source: (attribution.source === "perception") ? "perception" : "manual"
+      source: cleanSource(attribution.source, SPOT_SOURCES)          // 0.8.0: + passive, affected
     };
     return true;
   }, "markSpotted");
@@ -489,7 +490,7 @@ export async function markIdentified(castId, userId, attribution = {}) {
       actorId: attribution.actorId ?? null,
       actorName: attribution.actorName ?? null,
       round: Number.isFinite(attribution.round) ? attribution.round : null,
-      source: (attribution.source === "spellcraft") ? "spellcraft" : "manual"
+      source: cleanSource(attribution.source, IDENTIFY_SOURCES)      // 0.8.0: + passive
     };
     return true;
   }, "markIdentified");
@@ -546,6 +547,10 @@ export async function setHiddenSpellIdentity(castId, identity = {}) {
       casterActorUuid: identity.casterActorUuid ?? null,
       spellLevel: Number.isFinite(identity.spellLevel) ? identity.spellLevel : null,
       dc: Number.isFinite(identity.dc) ? identity.dc : null,
+      // 0.8.0 (TD-48 a): where the caster stood, for the Spellcraft passive's
+      // watcher scope and undetected-caster check. Private like the rest.
+      casterSceneId: (typeof identity.casterSceneId === "string") ? identity.casterSceneId : null,
+      casterTokenId: (typeof identity.casterTokenId === "string") ? identity.casterTokenId : null,
       mechanics: (identity.mechanics && typeof identity.mechanics === "object")
         ? foundry.utils.deepClone(identity.mechanics) : null
     };
@@ -611,7 +616,7 @@ export async function clearHiddenSpellIdentity(castId) {
 export function initializeStateApi() {
   globalThis.pf15DiscoveryVeil = {
     moduleId: MODULE_ID,
-    version: "0.7.6",
+    version: "0.8.0",
     status: "perception-gate+requests+spell-identification+discovery-panel+stripped-effects",
     // Read-only console helpers (no secrets): for manual checks.
     _state: { readPublicRegistry, getPerceptionGate, getSpellGate, isActiveGMClient, getCurrentWorldIdOrNull }

@@ -80,3 +80,27 @@ test("castPostsCard follows pf1's post check", () => {
   assert.equal(rules.castPostsCard({ chatMessage: true, scriptData: { hideChat: true } }), false);
   assert.equal(rules.castPostsCard(undefined), false);
 });
+
+test("brokerRollOptions", () => {
+  assert.deepEqual(rules.brokerRollOptions(true), { rollMode: "blindroll" });
+  assert.deepEqual(rules.brokerRollOptions(false), {});
+});
+
+test("sweep plan keeps live gates and carded identities", () => {
+  const present = new Set(["S:A", "S:C"]);
+  const cards = new Set(["c1", "c3"]);
+  const plan = rules.resolvedSweepPlan({
+    perception: { "S:A": { state: "undetected" }, "S:B": { state: "undetected" }, "S:C": { state: "globallyRevealed" } },
+    perceptionDCKeys: ["S:A", "S:Z"],
+    spells: { c1: { state: "masked" }, c2: { state: "masked" }, c3: { state: "globallyRevealed" } },
+    spellIdentityIds: ["c1", "c2", "c3", "c9"],
+    tokenExists: key => present.has(key),
+    cardExists: id => cards.has(id)
+  });
+  assert.deepEqual(plan, {
+    perception: [{ key: "S:B", tokenPresent: false }, { key: "S:C", tokenPresent: true }],
+    perceptionDCs: ["S:Z"],
+    spellGates: ["c2", "c3"],
+    spellIdentities: ["c2", "c9"]
+  });
+});
