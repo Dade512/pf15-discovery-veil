@@ -5,7 +5,8 @@
  * which robustly hides the token from all players while the GM still sees it.
  * For players who have personally SPOTTED an undetected token, this layer
  * forces it visible per-client by setting the same public properties core
- * assigns (token.visible / token.mesh.visible). Because a visibility refresh
+ * assigns (token.visible / token.mesh.visible, and since 0.8.1 token.mesh.alpha,
+ * which Foundry 13 zeroes for hidden tokens on player clients). Because a visibility refresh
  * recomputes visible = isVisible (false for a hidden token), the override is
  * reapplied on every refreshToken with the refreshVisibility flag — the same
  * hook-reapply pattern identity-mask uses (0.1.1 spike confirmed). No document
@@ -58,7 +59,15 @@ function applyShowOverride(token) {
   try {
     if ( !shouldShowToUser(token) ) return;
     token.visible = true;
-    if ( token.mesh ) token.mesh.visible = true;
+    if ( token.mesh ) {
+      token.mesh.visible = true;
+      // 0.8.1: Foundry 13's TokenDocument#prepareBaseData drops a hidden
+      // token's derived alpha to 0 on player clients, and Token#_refreshMesh
+      // draws the mesh with it, so a "visible" spotted token was fully
+      // transparent. Draw it with the token's own (source) alpha instead.
+      const own = Number(token.document?._source?.alpha);
+      token.mesh.alpha = (Number.isFinite(token.alpha) ? token.alpha : 1) * (Number.isFinite(own) ? own : 1);
+    }
   }
   catch(err) { console.error(`${MODULE_ID} | perception show-override failed`, err); }
 }
@@ -70,12 +79,14 @@ function applyShowOverride(token) {
 export function onDrawToken(token) { applyShowOverride(token); }
 
 /**
- * refreshToken: reapply after a visibility recompute stomps it.
+ * refreshToken: reapply after core stomps it — a visibility recompute resets
+ * visible, a mesh refresh resets the mesh alpha (0.8.1), and a state refresh
+ * resets the token alpha the mesh alpha is built from.
  * @param {object} token
  * @param {object} flags
  */
 export function onRefreshToken(token, flags) {
-  if ( flags && !flags.refreshVisibility ) return;
+  if ( flags && !(flags.refreshVisibility || flags.refreshMesh || flags.refreshState) ) return;
   applyShowOverride(token);
 }
 
