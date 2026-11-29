@@ -49,6 +49,17 @@ export function registerSettings() {
     default: true
   });
 
+  // 0.8.0 (TD-48 d): broker rolls are blind — the player rolls, only the GM
+  // sees the result. Off by default (the register marks this CONSIDERING).
+  game.settings.register(MODULE_ID, SETTINGS.hiddenInfoRolls, {
+    name: "PF15DV.Settings.HiddenInfoRolls.Name",
+    hint: "PF15DV.Settings.HiddenInfoRolls.Hint",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: false
+  });
+
   game.settings.register(MODULE_ID, SETTINGS.debugLogging, {
     name: "PF15DV.Settings.DebugLogging.Name",
     hint: "PF15DV.Settings.DebugLogging.Hint",

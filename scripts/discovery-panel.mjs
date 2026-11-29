@@ -27,8 +27,11 @@ import { MODULE_ID, SETTINGS, CSS } from "./module-constants.mjs";
 import {
   readPublicRegistry, isActiveGMClient,
   getHiddenPerceptionDC, getHiddenSpellIdentity,
-  clearPerceptionGate, setGlobalReveal, setHiddenPerceptionDC
+  clearPerceptionGate, setGlobalReveal, setHiddenPerceptionDC,
+  readPrivateWorldBucket, clearSpellGate, clearHiddenSpellIdentity
 } from "./state.mjs";
+import { resolvedSweepPlan } from "./gate-rules.mjs";
+import { sourceLabelKey } from "./passive-rules.mjs";
 import { clearGateAction, revealGloballyAction, openSpottedDialog } from "./perception-gate.mjs";
 import { openPerceptionRequestDialog } from "./perception-requests.mjs";
 import { openSpellcraftRequestDialog } from "./spellcraft-requests.mjs";
@@ -59,7 +62,9 @@ function attributionLabels(map) {
   for ( const [userId, att] of Object.entries(map ?? {}) ) {
     const uname = game.users?.get(userId)?.name ?? userId;
     const aname = att?.actorName;
-    parts.push(aname ? `${aname} (${uname})` : uname);
+    // 0.8.0 (D-8): how they found out — roll, passive, affected or manual.
+    const how = game.i18n.localize(sourceLabelKey(att?.source));
+    parts.push(`${aname ? `${aname} (${uname})` : uname} · ${how}`);
   }
   return parts;
 }
@@ -262,6 +267,69 @@ function emptyHint(enabled, emptyKey, disabledKey) {
   return div;
 }
 
+/* ---------- Clear resolved (0.8.0, TD-49) ---------- */
+
+/**
+ * Remove what is resolved: globally revealed gates, gates whose token or card is
+ * gone, and private DCs / identities left with no gate or card. Live gates stay
+ * (an undetected token that exists, a masked cast whose card exists), a
+ * revealed cast keeps its GM numbers while its card exists, and no chat
+ * message is ever deleted. Active GM only (the private store lives there).
+ * @returns {Promise<{perception:number, spells:number}|null>}  null when refused or cancelled
+ */
+export async function clearResolvedGates() {
+  if ( !isActiveGMClient() ) {
+    ui.notifications?.warn(game.i18n.localize("PF15DV.Panel.NotActiveGM"));
+    return null;
+  }
+  const reg = readPublicRegistry();
+  const priv = readPrivateWorldBucket();
+  const cards = new Set();
+  for ( const m of Array.from(game.messages ?? []) ) {
+    const f = m?.flags?.[MODULE_ID];
+    if ( (f?.kind === "maskedSpell") && f.castId ) cards.add(f.castId);
+  }
+  const plan = resolvedSweepPlan({
+    perception: reg.perception,
+    perceptionDCKeys: Object.keys(priv.perception),
+    spells: reg.spellcasting,
+    spellIdentityIds: Object.keys(priv.spellcasting),
+    tokenExists: key => { const { sceneId, tokenId } = splitPerceptionKey(key); return !!tokenDocFor(sceneId, tokenId); },
+    cardExists: castId => cards.has(castId)
+  });
+  const counts = {
+    perception: plan.perception.length + plan.perceptionDCs.length,
+    spells: new Set([...plan.spellGates, ...plan.spellIdentities]).size
+  };
+  if ( !counts.perception && !counts.spells ) {
+    ui.notifications?.info(game.i18n.localize("PF15DV.Panel.ClearResolvedNone"));
+    return counts;
+  }
+  const ok = await foundry.applications.api.DialogV2.confirm({
+    window: { title: "PF15DV.Panel.BtnClearResolved", icon: "fa-solid fa-broom" },
+    content: `<p>${game.i18n.format("PF15DV.Panel.ClearResolvedConfirm", counts)}</p>`,
+    rejectClose: false
+  });
+  if ( !ok ) return null;
+  for ( const { key, tokenPresent } of plan.perception ) {
+    const { sceneId, tokenId } = splitPerceptionKey(key);
+    const tokenDoc = tokenPresent ? tokenDocFor(sceneId, tokenId) : null;
+    if ( tokenDoc ) {
+      await clearGateAction(tokenDoc);          // restores token + clears gate + private DC
+    } else {
+      await clearPerceptionGate(sceneId, tokenId);
+      await setHiddenPerceptionDC(sceneId, tokenId, null);
+    }
+  }
+  for ( const key of plan.perceptionDCs ) {
+    const { sceneId, tokenId } = splitPerceptionKey(key);
+    await setHiddenPerceptionDC(sceneId, tokenId, null);
+  }
+  for ( const castId of plan.spellGates ) await clearSpellGate(castId);           // never clearSpellMask: keeps the card
+  for ( const castId of plan.spellIdentities ) await clearHiddenSpellIdentity(castId);
+  return counts;
+}
+
 /* ---------- application ---------- */
 
 let _panelInstance = null;
@@ -286,6 +354,7 @@ export class DiscoveryPanel extends ApplicationV2 {
       spellRequest: DiscoveryPanel.#onSpellRequest,
       spellReveal: DiscoveryPanel.#onSpellReveal,
       spellClear: DiscoveryPanel.#onSpellClear,
+      clearResolved: DiscoveryPanel.#onClearResolved,
       refresh: DiscoveryPanel.#onRefresh
     }
   };
@@ -338,6 +407,7 @@ export class DiscoveryPanel extends ApplicationV2 {
       // Footer (refresh).
       const footer = document.createElement("footer");
       footer.classList.add("pf15dv-panel-footer");
+      footer.appendChild(actionButton("clearResolved", {}, "fa-broom", game.i18n.localize("PF15DV.Panel.BtnClearResolved")));
       footer.appendChild(actionButton("refresh", {}, "fa-rotate", game.i18n.localize("PF15DV.Panel.BtnRefresh")));
       root.appendChild(footer);
     } catch ( err ) {
@@ -422,6 +492,11 @@ export class DiscoveryPanel extends ApplicationV2 {
 
   static async #onSpellClear(event, target) {
     await clearSpellMask(target.dataset.castId);
+    this.render();
+  }
+
+  static async #onClearResolved() {
+    await clearResolvedGates();
     this.render();
   }
 

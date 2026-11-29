@@ -152,7 +152,7 @@ export async function runSpellcraftPassive(castId) {
   const identity = getHiddenSpellIdentity(castId);
   const dc = identity?.dc;
   if ( !Number.isFinite(dc) ) return null;
-  const sceneId = identity.casterSceneId ?? canvas?.scene?.id ?? null;
+  const sceneId = identity.casterSceneId ?? globalThis.canvas?.scene?.id ?? null;
   const scene = sceneId ? (game.scenes?.get(sceneId) ?? null) : null;
   if ( !scene ) return null;
   const casterTokenId = identity.casterTokenId ?? null;

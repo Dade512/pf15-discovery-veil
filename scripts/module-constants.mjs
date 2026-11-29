@@ -5,6 +5,7 @@ export const SETTINGS = {
   spellcraftEnabled: "spellcraftEnabled",
   spellPublicEffect: "spellPublicEffect",
   spellMaskScope: "spellMaskScope",
+  hiddenInfoRolls: "hiddenInfoRolls",
   debugLogging: "debugLogging",
   publicRegistry: "publicRegistry",
   privateStore: "privateStore"

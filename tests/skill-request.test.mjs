@@ -194,7 +194,7 @@ test("every eligible user resolved warns and sends nothing", async () => {
   assert.ok(stub.notes.some(n => (n.level === "warn") && (n.key === "allResolved")));
 });
 
-test("a blind setting asks for a blind roll", { todo: "Task 4" }, async () => {
+test("a blind setting asks for a blind roll", async () => {
   fresh();
   await game.settings.set("pf15-discovery-veil", "hiddenInfoRolls", true);
   const [a] = await dispatch("A", ["u1"]);
@@ -202,7 +202,7 @@ test("a blind setting asks for a blind roll", { todo: "Task 4" }, async () => {
   assert.deepEqual(lastRollArgs, ["per", { rollMode: "blindroll" }]);
 });
 
-test("a public setting asks for a default roll", { todo: "Task 4" }, async () => {
+test("a public setting asks for a default roll", async () => {
   fresh();
   await game.settings.set("pf15-discovery-veil", "hiddenInfoRolls", false);
   const [a] = await dispatch("A", ["u1"]);

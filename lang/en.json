@@ -114,5 +114,15 @@
   "PF15DV.Dialog.TypeDCTitle": "Hidden Stealth DC",
   "PF15DV.Dialog.TypeDCLabel": "Stealth DC",
   "PF15DV.Spell.PassiveSpellcraft": "{name} (DC {dc}). Passive identifies: {spots}. Passive misses: {misses}.",
-  "PF15DV.Notify.AffectedSpotted": "{name} revealed itself to {names} by affecting them."
+  "PF15DV.Notify.AffectedSpotted": "{name} revealed itself to {names} by affecting them.",
+  "PF15DV.Settings.HiddenInfoRolls.Name": "Hidden information rolls",
+  "PF15DV.Settings.HiddenInfoRolls.Hint": "Perception and Spellcraft requests ask for a blind roll: the player rolls but only the GM sees the result. The player can still change the mode in pf1's roll dialog. Pair with Dice So Nice's ghost dice set to 'roll author only'.",
+  "PF15DV.Panel.BtnClearResolved": "Clear resolved",
+  "PF15DV.Panel.ClearResolvedConfirm": "Clear {perception} perception and {spells} spell entries? Live gates and chat cards are kept.",
+  "PF15DV.Panel.ClearResolvedNone": "Nothing resolved to clear.",
+  "PF15DV.Source.perception": "roll",
+  "PF15DV.Source.spellcraft": "roll",
+  "PF15DV.Source.passive": "passive",
+  "PF15DV.Source.affected": "affected",
+  "PF15DV.Source.manual": "manual"
 }

@@ -21,6 +21,7 @@ function fresh(tokens, opts = {}) {
   stub = installStub({ settings: SETTINGS, ...opts });
   globalThis.foundry.applications.api.ApplicationV2 = class {};
   globalThis.canvas = { tokens: { placeables: [] }, scene: { id: "S" } };
+  tokens.get = id => tokens.find(t => t.id === id) ?? null;   // EmbeddedCollection#get
   const scenes = { S: { id: "S", tokens } };
   game.scenes = { get: id => scenes[id] ?? null };
   return stub;
@@ -140,4 +141,37 @@ test("onPostActionUse on a non-active GM writes nothing", async () => {
   checks.onPostActionUse(attack([{ document: { actor: oswald } }]));
   await settle();
   assert.equal(s.writes(), before);
+});
+
+const card = castId => ({ flags: { "pf15-discovery-veil": { castId, kind: "maskedSpell" } } });
+
+test("clearResolvedGates deletes no messages", async () => {
+  const s = fresh([], { messages: [card("c1")] });
+  const panel = await import("../scripts/discovery-panel.mjs");
+  await state.markUndetected("S", "B");
+  await state.markMasked("c1");
+  await state.markMasked("c2");
+  await state.setHiddenSpellIdentity("c1", { spellName: "A" });
+  await state.setHiddenSpellIdentity("c2", { spellName: "B" });
+  foundry.applications.api.DialogV2.confirm = async () => true;
+  await panel.clearResolvedGates();
+  const reg = s.registry();
+  assert.deepEqual(s.deleted, []);
+  assert.ok("c1" in reg.spellcasting);
+  assert.ok(!("c2" in reg.spellcasting));
+  assert.ok(!("S:B" in reg.perception));
+  assert.equal(state.getHiddenSpellIdentity("c1")?.spellName, "A");
+  assert.equal(state.getHiddenSpellIdentity("c2"), null);
+});
+
+test("clearResolvedGates on a non-active GM changes nothing", async () => {
+  const s = fresh([], { messages: [] });
+  const panel = await import("../scripts/discovery-panel.mjs");
+  await state.markMasked("c2");
+  const before = s.writes();
+  game.users.activeGM = { id: "gm2", isGM: true };
+  foundry.applications.api.DialogV2.confirm = async () => true;
+  assert.equal(await panel.clearResolvedGates(), null);
+  assert.equal(s.writes(), before);
+  assert.ok("c2" in s.registry().spellcasting);
 });

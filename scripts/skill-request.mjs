@@ -40,6 +40,13 @@
 import { MODULE_ID, SETTINGS } from "./module-constants.mjs";
 import { isActiveGMClient } from "./state.mjs";
 import { createRequestLedger } from "./request-tokens.mjs";
+import { brokerRollOptions } from "./gate-rules.mjs";
+
+/** The "Hidden information rolls" world setting; false when unreadable. */
+function readHiddenInfo() {
+  try { return game.settings.get(MODULE_ID, SETTINGS.hiddenInfoRolls) === true; }
+  catch ( _ ) { return false; }
+}
 
 /** DialogV2, read at call time (not import time). */
 const dialogs = () => foundry.applications.api.DialogV2;
@@ -271,7 +278,8 @@ export function createSkillBroker(config) {
   async function rollAndRelay(actor, target, requestId) {
     let total;
     try {
-      const msg = await actor.rollSkill(skillKey);
+      // 0.8.0 (TD-48 d): blind when "Hidden information rolls" is on.
+      const msg = await actor.rollSkill(skillKey, brokerRollOptions(readHiddenInfo()));
       total = msg?.rolls?.[0]?.total;
     } catch ( err ) {
       console.error(`${MODULE_ID} | ${config.label} roll failed`, err);
