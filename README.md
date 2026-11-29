@@ -28,7 +28,7 @@ After installing, enable **PF1.5 Discovery Veil** in **Manage Modules**, then tu
 
 This module treats discovery as table-facing presentation control, not adversarial anti-cheat security. Anything that must stay truly secret from players lives only on the active GM client and is never written into world/user settings, actor/token/scene/combatant flags, chat messages, or socket payloads.
 
-Whispers are private at the table, not from a browser console: Foundry 13 delivers every whisper to every connected client and only declines to draw it. Treat anything the module whispers (the Spellcraft reveal) as table-private.
+Whispers are private at the table, not from a browser console: Foundry 13 delivers every whisper to every connected client and only declines to draw it. Treat anything the module whispers (the Spellcraft reveal, from a roll or a passive identification) as table-private. GM secrets (hidden DCs, true spell identities, cast numbers) are never whispered; that is why the hidden Stealth roll posts no chat card at all (0.8.0).
 
 ## Perception Gate (0.2.0)
 
@@ -98,10 +98,52 @@ Whispers are private at the table, not from a browser console: Foundry 13 delive
 - Hidden DCs and true spell identities appear **only on the active GM's client** (read through the
   same active-GM-gated getters that fail closed elsewhere); the panel is built from the safe public
   registry and never writes a secret into the DOM. It refreshes live when a player's roll succeeds.
+- **Sources (0.8.0):** each spotted / identified name shows how they found out: **roll**, **passive**,
+  **affected** or **manual**.
+- **Clear resolved (0.8.0):** one button removes what is finished: gates revealed to everyone, gates
+  whose token or chat card is gone, and leftover hidden DCs / identities. It keeps every live gate
+  (an undetected token that still exists, a masked cast whose card is still in chat), keeps a revealed
+  cast's GM numbers while its card exists, and never deletes a chat message.
+
+## Passive Discovery (0.8.0)
+
+A passive score is **10 + the skill modifier**, a floor per watcher. A DC at or below it is noticed
+with no roll; above it, the player is asked to roll as before.
+
+- **Watchers** are players whose PC has a token on the same scene, each judged on their best such PC.
+- **Perception.** **Mark Undetected** rolls the creature's Stealth for you, with no chat card, and
+  keeps the total as the hidden DC (**Shift-click** to type a DC instead, such as a printed one).
+  Every watcher whose passive Perception meets it spots the creature at once; you get one toast
+  listing who spotted it and who didn't. **Request a Perception check** then lists only the players
+  who haven't spotted it, and changing the DC there re-runs the passive check first.
+- **Spellcraft.** When a cast is masked, every watcher trained in Spellcraft whose passive meets
+  15 + spell level is told the spell right away (the same whisper as a successful roll). A player
+  who hasn't spotted an **undetected** caster can't identify what it casts. Changing the DC in
+  **Request Spellcraft** re-runs the check.
+- **Spotted when affected.** When an undetected creature attacks or casts at a PC, that PC's player
+  spots it, including on that very attack. Nobody else does.
+- **Hidden information rolls** (world setting, off by default): Perception and Spellcraft requests
+  ask for a **blind** roll, so the player rolls without seeing the result. pf1's roll dialog
+  pre-selects it; the player can still change it. For dice that match, set Dice So Nice's **ghost
+  dice** to "roll author only": the roller then sees blank dice. The module never changes Dice So
+  Nice's settings.
+- Passive checks run on the active GM; a second GM's marks get no hidden DC (set one in **Request
+  a Perception check**).
 
 ## Current Status
 
-Version `0.7.9` (Foundry `13.351` / PF1 `11.11`):
+Version `0.8.0` (Foundry `13.351` / PF1 `11.11`):
+
+- **Beneath Notice (0.8.0)** — the passive tier (TD-48) and gate cleanup (TD-49):
+  - **Passive Perception:** Mark Undetected rolls a hidden Stealth DC (no chat card; Shift-click to
+    type one) and spots every watcher whose 10 + Perception meets it. The Request dialog skips
+    players already spotted.
+  - **Passive Spellcraft:** a masked cast is identified at once for trained watchers whose
+    10 + Spellcraft meets 15 + level, unless the caster is undetected and they haven't spotted it.
+  - **Spotted when affected:** an undetected creature's attack or spell reveals it to the PCs it
+    targets.
+  - **Hidden information rolls:** a new world setting (off by default) makes request rolls blind.
+  - **Discovery panel:** a **Clear resolved** button, and each name shows its source.
 
 - **Whose Roll It Was (0.7.9)** — the masked cast's numbers for the GM, and roll requests that
   answer only themselves:
