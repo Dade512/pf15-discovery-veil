@@ -103,7 +103,7 @@ test("spellcraft passive skips a watcher who hasn't spotted an undetected caster
   assert.equal(s.created.filter(m => m.flags?.["pf15-discovery-veil"]?.kind === "spellReveal").length, 0);
 });
 
-const attack = (targets) => ({ token: { document: { id: "H", parent: { id: "S" } } }, shared: { targets } });
+const attack = (targets, action = { hasAttack: true }) => ({ token: { document: { id: "H", parent: { id: "S" } } }, action, shared: { targets } });
 
 test("affected spots the targeted PC's player only", async () => {
   const s = fresh([{ id: "H", actor: npc("aH", "Goblin") }, { id: "O", actor: oswald }, { id: "P", actor: pants }]);
@@ -133,14 +133,46 @@ test("affected does nothing for a token with no gate", async () => {
   assert.equal(s.writes(), before);
 });
 
-test("onPostActionUse on a non-active GM writes nothing", async () => {
+test("an assistant GM's action still spots", async () => {
   const s = fresh([{ id: "H", actor: npc("aH", "Goblin") }, { id: "O", actor: oswald }]);
   await state.markUndetected("S", "H");
-  const before = s.writes();
   game.users.activeGM = { id: "gm2", isGM: true };
   checks.onPostActionUse(attack([{ document: { actor: oswald } }]));
   await settle();
+  assert.equal(s.registry().perception["S:H"].spottedBy.u1?.source, "affected");
+});
+
+test("onPostActionUse on a player's client writes nothing", async () => {
+  const s = fresh([{ id: "H", actor: npc("aH", "Goblin") }, { id: "O", actor: oswald }]);
+  await state.markUndetected("S", "H");
+  const before = s.writes();
+  game.user = { id: "u1", isGM: false };
+  checks.onPostActionUse(attack([{ document: { actor: oswald } }]));
+  await settle();
   assert.equal(s.writes(), before);
+});
+
+test("affected ignores an action with no attack, save or damage", async () => {
+  const s = fresh([{ id: "H", actor: npc("aH", "Goblin") }, { id: "O", actor: oswald }]);
+  await state.markUndetected("S", "H");
+  const before = s.writes();
+  checks.onPostActionUse(attack([{ document: { actor: oswald } }], { hasAttack: false, hasSave: false, hasDamage: false }));
+  await settle();
+  assert.equal(s.writes(), before);
+});
+
+test("a targeted trained watcher identifies a masked spell from an undetected caster", async () => {
+  const s = fresh([{ id: "C", actor: npc("aC", "Cultist") }, { id: "G", actor: sage }]);
+  await maskedCast();
+  await state.markUndetected("S", "C");
+  await checks.runSpellcraftPassive("c1", { alsoPerceive: ["u1"] });
+  assert.equal(s.registry().spellcasting.c1.identifiedBy.u1?.source, "passive");
+});
+
+test("affectedFor lists the targeted PCs' players for an affecting action only", () => {
+  fresh([]);
+  assert.deepEqual(checks.affectedFor(attack([{ document: { actor: oswald } }])).map(w => w.userId), ["u1"]);
+  assert.deepEqual(checks.affectedFor(attack([{ document: { actor: oswald } }], { hasAttack: false })), []);
 });
 
 const card = castId => ({ flags: { "pf15-discovery-veil": { castId, kind: "maskedSpell" } } });

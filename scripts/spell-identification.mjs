@@ -33,7 +33,7 @@ import {
 import { openSpellcraftRequestDialog } from "./spellcraft-requests.mjs";
 import { isMaskableCaster, casterDisposition, maskedRollMode, castPostsCard } from "./gate-rules.mjs";
 import { extractMechanics, damagePlan, mechanicsLines, applyDamagePlan } from "./cast-mechanics.mjs";
-import { runSpellcraftPassive } from "./passive-checks.mjs";
+import { runSpellcraftPassive, affectedFor } from "./passive-checks.mjs";
 
 /** Debug log, gated on the module's debugLogging client setting. */
 function dlog(...args) {
@@ -140,6 +140,8 @@ export function onPreDisplayActionUse(actionUse) {
     const spellLevel = Number.isFinite(lvl) ? lvl : 0;
     // 0.8.0 (TD-48 a): where the caster stands, for the Spellcraft passive.
     const casterDoc = actionUse.token?.document ?? actionUse.token ?? actor.token ?? null;
+    // Review I-2: the players this cast affects perceive it, read now (sync).
+    const affectedIds = affectedFor(actionUse).map(w => w.userId);
     const identity = {
       casterSceneId: casterDoc?.parent?.id ?? null,
       casterTokenId: casterDoc?.id ?? null,
@@ -162,7 +164,7 @@ export function onPreDisplayActionUse(actionUse) {
       if ( stored ) {
         ui.notifications?.info(game.i18n.format("PF15DV.Spell.MaskedToast",
           { name: identity.spellName, dc: identity.dc, caster: casterName }));
-        await runSpellcraftPassive(castId);                    // 0.8.0 (TD-48 a)
+        await runSpellcraftPassive(castId, { alsoPerceive: affectedIds });   // 0.8.0 (TD-48 a)
       } else {
         // Card suppressed + generic notice posted, but identity not stored
         // (this client is not the active GM): warn; reveal won't be possible.

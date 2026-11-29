@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   SPOT_SOURCES, IDENTIFY_SOURCES, cleanSource, sourceLabelKey, passiveScore, passiveBeats, stealthTotal,
-  sceneWatchers, passivePass, perceivesCaster, affectedWatchers, passiveSummary
+  sceneWatchers, passivePass, perceivesCaster, affectedWatchers, passiveSummary, isAffectingAction
 } from "../scripts/passive-rules.mjs";
 
 const pc = (id, name, owner, skills, hasPlayerOwner = true) => ({
@@ -73,4 +73,13 @@ test("cleanSource and sourceLabelKey", () => {
 
 test("passiveSummary formats names and scores", () => {
   assert.deepEqual(passiveSummary({ hits: [{ actorName: "Oswald", mod: 4 }], misses: [] }), { spots: "Oswald (14)", misses: "—" });
+});
+
+test("isAffectingAction needs an attack, save or damage, and not personal range", () => {
+  assert.equal(isAffectingAction({ hasAttack: true }), true);
+  assert.equal(isAffectingAction({ hasSave: true }), true);
+  assert.equal(isAffectingAction({ hasDamage: true }), true);
+  assert.equal(isAffectingAction({ hasAttack: false, hasSave: false, hasDamage: false }), false);
+  assert.equal(isAffectingAction({ hasDamage: true, range: { units: "personal" } }), false);
+  assert.equal(isAffectingAction(null), false);
 });

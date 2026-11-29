@@ -158,3 +158,17 @@ export function passiveSummary({ hits, misses }) {
   const list = ws => (ws?.length ? ws.map(w => `${w.actorName} (${passiveScore(w.mod)})`).join(", ") : "—");
   return { spots: list(hits), misses: list(misses) };
 }
+
+/**
+ * Whether an action affects its targets (review I-1): it makes an attack,
+ * calls for a save or deals damage, and is not personal range. pf1's
+ * getTargets() falls back to the GM's current targets, which Foundry keeps
+ * after an attack, so a potion or a self-only feature must not count.
+ * @param {object|null} action  pf1 ItemAction (hasAttack / hasSave / hasDamage getters)
+ * @returns {boolean}
+ */
+export function isAffectingAction(action) {
+  if ( !action ) return false;
+  if ( action.range?.units === "personal" ) return false;
+  return !!(action.hasAttack || action.hasSave || action.hasDamage);
+}

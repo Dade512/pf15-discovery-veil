@@ -27,7 +27,8 @@ import {
 } from "./state.mjs";
 import { syncPerceptionTokens } from "./rendering.mjs";
 import {
-  stealthTotal, sceneWatchers, passivePass, passiveSummary, perceivesCaster, affectedWatchers
+  stealthTotal, sceneWatchers, passivePass, passiveSummary, perceivesCaster, affectedWatchers,
+  isAffectingAction
 } from "./passive-rules.mjs";
 // Cycle with spell-identification.mjs (it imports runSpellcraftPassive): safe,
 // both sides use the import only at call time.
@@ -143,9 +144,10 @@ export async function runPerceptionPassive({ sceneId, tokenId }) {
  * identified (source "passive") and whispered the spell. A watcher who has not
  * spotted an undetected caster is skipped. Active GM only.
  * @param {string} castId
+ * @param {{alsoPerceive?: Iterable<string>}} [opts]  user ids this cast affects (they perceive it)
  * @returns {Promise<{hits:object[], misses:object[]}|null>}
  */
-export async function runSpellcraftPassive(castId) {
+export async function runSpellcraftPassive(castId, { alsoPerceive = [] } = {}) {
   if ( !isActiveGMClient() || !setting(SETTINGS.spellcraftEnabled) ) return null;
   const gate = getSpellGate(castId);
   if ( !gate || (gate.state !== "masked") ) return null;
@@ -157,9 +159,13 @@ export async function runSpellcraftPassive(castId) {
   if ( !scene ) return null;
   const casterTokenId = identity.casterTokenId ?? null;
   const casterGate = casterTokenId ? getPerceptionGate(sceneId, casterTokenId) : null;
+  // Review I-2 ruling: a player this cast affects perceives the casting
+  // (canon: awareness arrives the moment you are affected). Taken from the
+  // cast itself, so it does not depend on when the affected spot is written.
+  const affected = new Set(alsoPerceive);
   const watchers = sceneWatchers({
     users: game.users, tokens: scene.tokens, skillKey: "spl", trained: true, excludeTokenId: casterTokenId
-  }).filter(w => perceivesCaster(casterGate, w.userId));
+  }).filter(w => affected.has(w.userId) || perceivesCaster(casterGate, w.userId));
   const { hits, misses } = passivePass({ watchers, dc, resolved: Object.keys(gate.identifiedBy ?? {}) });
   const round = game.combat?.round ?? null;
   for ( const w of hits ) {
@@ -187,24 +193,39 @@ function actingTokenDoc(actionUse) {
 }
 
 /**
+ * The players an action affects: the owners of the PCs it targets, when the
+ * action makes an attack, calls for a save or deals damage and is not personal
+ * range (review I-1). Empty for anything else.
+ * @param {object} actionUse
+ * @returns {Array<{userId:string, actorId:string, actorName:string}>}
+ */
+export function affectedFor(actionUse) {
+  if ( !isAffectingAction(actionUse?.action ?? null) ) return [];
+  const targetActors = Array.from(actionUse?.shared?.targets ?? [], t => t?.document?.actor ?? t?.actor)
+    .filter(Boolean);
+  return affectedWatchers({ users: game.users, targetActors });
+}
+
+/**
  * pf1PostActionUse handler (0.8.0, TD-48 c): an undetected creature's attack or
  * spell (masked casts included; message is null for them) makes its targeted
- * PCs' players spot it, source "affected". Not cancellable; returns undefined.
+ * PCs' players spot it, source "affected". The hook fires only on the acting
+ * client, and the spot needs no private data, so any GM client writes it
+ * (review I-3: an assistant GM's creature counts too). Not cancellable;
+ * returns undefined.
  * @param {object} actionUse
  */
 export function onPostActionUse(actionUse) {
   try {
-    if ( !isActiveGMClient() || !setting(SETTINGS.perceptionEnabled) ) return;
+    if ( !game.user?.isGM || !setting(SETTINGS.perceptionEnabled) ) return;
     const doc = actingTokenDoc(actionUse);
     const sceneId = doc?.parent?.id;
     const tokenId = doc?.id;
     if ( !sceneId || !tokenId ) return;
     const gate = getPerceptionGate(sceneId, tokenId);
     if ( !gate || (gate.state !== "undetected") ) return;
-    const targetActors = Array.from(actionUse?.shared?.targets ?? [], t => t?.document?.actor ?? t?.actor)
-      .filter(Boolean);
     const spotted = gate.spottedBy ?? {};
-    const aware = affectedWatchers({ users: game.users, targetActors }).filter(w => !spotted[w.userId]);
+    const aware = affectedFor(actionUse).filter(w => !spotted[w.userId]);
     if ( !aware.length ) return;
     const round = game.combat?.round ?? null;
     (async () => {
