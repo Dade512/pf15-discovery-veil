@@ -45,6 +45,8 @@ Private state must stay on the active GM client:
 
 Personal token reveal is a presentation feature. It can support normal table play, but it should not be described as strong anti-cheat secrecy if Foundry has already delivered scene/token data to the player client.
 
+The same holds for per-player reveals. Foundry delivers every chat message, whisper or not, to every connected client, and only declines to draw it; a GM-only roll's data reaches players too, and socketlib `executeForUsers` payloads are broadcast (probe P1, 2026-11-26; register TD-113). A Spellcraft reveal whispered to one player is therefore table-private, not console-private. GM secrets never take this path: the 0.8.0 hidden Stealth roll is made with `chatMessage: false` and lives only in the active GM's private store.
+
 ## Required Gate
 
 Before any release that claims confidentiality:
