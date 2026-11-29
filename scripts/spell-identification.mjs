@@ -33,6 +33,7 @@ import {
 import { openSpellcraftRequestDialog } from "./spellcraft-requests.mjs";
 import { isMaskableCaster, casterDisposition, maskedRollMode, castPostsCard } from "./gate-rules.mjs";
 import { extractMechanics, damagePlan, mechanicsLines, applyDamagePlan } from "./cast-mechanics.mjs";
+import { runSpellcraftPassive } from "./passive-checks.mjs";
 
 /** Debug log, gated on the module's debugLogging client setting. */
 function dlog(...args) {
@@ -137,7 +138,11 @@ export function onPreDisplayActionUse(actionUse) {
     const actor = actionUse.actor;
     const lvl = Number(item.system?.level);
     const spellLevel = Number.isFinite(lvl) ? lvl : 0;
+    // 0.8.0 (TD-48 a): where the caster stands, for the Spellcraft passive.
+    const casterDoc = actionUse.token?.document ?? actionUse.token ?? actor.token ?? null;
     const identity = {
+      casterSceneId: casterDoc?.parent?.id ?? null,
+      casterTokenId: casterDoc?.id ?? null,
       spellName: item.name,
       school: item.system?.school ?? null,
       spellItemUuid: item.uuid,
@@ -157,6 +162,7 @@ export function onPreDisplayActionUse(actionUse) {
       if ( stored ) {
         ui.notifications?.info(game.i18n.format("PF15DV.Spell.MaskedToast",
           { name: identity.spellName, dc: identity.dc, caster: casterName }));
+        await runSpellcraftPassive(castId);                    // 0.8.0 (TD-48 a)
       } else {
         // Card suppressed + generic notice posted, but identity not stored
         // (this client is not the active GM): warn; reveal won't be possible.

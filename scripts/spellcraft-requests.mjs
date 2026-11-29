@@ -21,6 +21,7 @@ import {
 } from "./state.mjs";
 import { revealSpellToUser } from "./spell-identification.mjs";
 import { createSkillBroker } from "./skill-request.mjs";
+import { runSpellcraftPassive } from "./passive-checks.mjs";
 
 const broker = createSkillBroker({
   skillKey: "spl",
@@ -42,7 +43,8 @@ const broker = createSkillBroker({
   // as-is rather than cleared).
   commitDC: async (t, dc) => {
     if ( (dc !== null) && Number.isFinite(dc) ) {
-      await setHiddenSpellcraftDC(t, dc);
+      // 0.8.0: a changed DC re-runs the passive pass, as for Perception (Q4).
+      if ( await setHiddenSpellcraftDC(t, dc) ) await runSpellcraftPassive(t);
     }
     return true;
   },

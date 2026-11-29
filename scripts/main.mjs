@@ -7,6 +7,7 @@ import { registerPerceptionSocket } from "./perception-requests.mjs";
 import { onPreActionUse, onPreDisplayActionUse, onRenderChatMessageHTML } from "./spell-identification.mjs";
 import { registerSpellcraftSocket } from "./spellcraft-requests.mjs";
 import { onCreateCombatant, onPreCreateChatMessage } from "./combat-gate.mjs";
+import { onPostActionUse } from "./passive-checks.mjs";
 import {
   openDiscoveryPanel, registerDiscoveryPanelControls, registerDiscoveryPanelKeybinding
 } from "./discovery-panel.mjs";
@@ -41,6 +42,9 @@ Hooks.on("preCreateChatMessage", onPreCreateChatMessage);
 Hooks.on("pf1PreActionUse", onPreActionUse);
 Hooks.on("pf1PreDisplayActionUse", onPreDisplayActionUse);
 Hooks.on("renderChatMessageHTML", onRenderChatMessageHTML);
+
+// 0.8.0 (TD-48 c): an undetected creature's action reveals it to the PCs it targets.
+Hooks.on("pf1PostActionUse", onPostActionUse);
 
 // 0.6.0 shared discovery UI: GM-only token scene-control button to open the panel.
 Hooks.on("getSceneControlButtons", registerDiscoveryPanelControls);

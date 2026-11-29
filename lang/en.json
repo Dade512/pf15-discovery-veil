@@ -112,5 +112,7 @@
   "PF15DV.Notify.AllResolved": "Everyone eligible has already spotted it.",
   "PF15DV.Spell.AllIdentified": "Everyone eligible has already identified it.",
   "PF15DV.Dialog.TypeDCTitle": "Hidden Stealth DC",
-  "PF15DV.Dialog.TypeDCLabel": "Stealth DC"
+  "PF15DV.Dialog.TypeDCLabel": "Stealth DC",
+  "PF15DV.Spell.PassiveSpellcraft": "{name} (DC {dc}). Passive identifies: {spots}. Passive misses: {misses}.",
+  "PF15DV.Notify.AffectedSpotted": "{name} revealed itself to {names} by affecting them."
 }

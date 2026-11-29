@@ -9,6 +9,12 @@
  *    with NO chat message (probe P1: a gmroll card's roll data reaches every
  *    client), stores it as the hidden DC, and spots every watcher whose best PC
  *    on the scene has passive >= DC (source "passive").
+ *  - Spellcraft: once a cast is masked, every trained watcher on the caster's
+ *    scene whose passive >= 15 + level is identified (source "passive") and
+ *    whispered the spell, unless the caster is undetected and that player has
+ *    not spotted it.
+ *  - Affected: when an undetected creature's action targets PCs, their players
+ *    spot it (source "affected"); nobody else does.
  *
  * The decisions are the pure functions in passive-rules.mjs; this file reads
  * the documents and does the writes. Every write is active-GM only.
@@ -16,10 +22,16 @@
 
 import { MODULE_ID, SETTINGS } from "./module-constants.mjs";
 import {
-  isActiveGMClient, getPerceptionGate, getHiddenPerceptionDC, setHiddenPerceptionDC, markSpotted
+  isActiveGMClient, getPerceptionGate, getHiddenPerceptionDC, setHiddenPerceptionDC, markSpotted,
+  getSpellGate, getHiddenSpellIdentity, markIdentified
 } from "./state.mjs";
 import { syncPerceptionTokens } from "./rendering.mjs";
-import { stealthTotal, sceneWatchers, passivePass, passiveSummary } from "./passive-rules.mjs";
+import {
+  stealthTotal, sceneWatchers, passivePass, passiveSummary, perceivesCaster, affectedWatchers
+} from "./passive-rules.mjs";
+// Cycle with spell-identification.mjs (it imports runSpellcraftPassive): safe,
+// both sides use the import only at call time.
+import { revealSpellToUser } from "./spell-identification.mjs";
 
 /** A world/client setting, or `fallback` when it cannot be read. */
 function setting(key, fallback = false) {
@@ -123,4 +135,87 @@ export async function runPerceptionPassive({ sceneId, tokenId }) {
       { name, dc, ...passiveSummary({ hits, misses }) }));
   }
   return { hits, misses };
+}
+
+/**
+ * The passive Spellcraft pass for a masked cast: every trained watcher on the
+ * caster's scene whose best trained PC has 10 + Spellcraft >= the hidden DC is
+ * identified (source "passive") and whispered the spell. A watcher who has not
+ * spotted an undetected caster is skipped. Active GM only.
+ * @param {string} castId
+ * @returns {Promise<{hits:object[], misses:object[]}|null>}
+ */
+export async function runSpellcraftPassive(castId) {
+  if ( !isActiveGMClient() || !setting(SETTINGS.spellcraftEnabled) ) return null;
+  const gate = getSpellGate(castId);
+  if ( !gate || (gate.state !== "masked") ) return null;
+  const identity = getHiddenSpellIdentity(castId);
+  const dc = identity?.dc;
+  if ( !Number.isFinite(dc) ) return null;
+  const sceneId = identity.casterSceneId ?? canvas?.scene?.id ?? null;
+  const scene = sceneId ? (game.scenes?.get(sceneId) ?? null) : null;
+  if ( !scene ) return null;
+  const casterTokenId = identity.casterTokenId ?? null;
+  const casterGate = casterTokenId ? getPerceptionGate(sceneId, casterTokenId) : null;
+  const watchers = sceneWatchers({
+    users: game.users, tokens: scene.tokens, skillKey: "spl", trained: true, excludeTokenId: casterTokenId
+  }).filter(w => perceivesCaster(casterGate, w.userId));
+  const { hits, misses } = passivePass({ watchers, dc, resolved: Object.keys(gate.identifiedBy ?? {}) });
+  const round = game.combat?.round ?? null;
+  for ( const w of hits ) {
+    await markIdentified(castId, w.userId, { actorId: w.actorId, actorName: w.actorName, round, source: "passive" });
+    await revealSpellToUser(castId, w.userId);
+  }
+  if ( hits.length || misses.length ) {
+    ui.notifications?.info(game.i18n.format("PF15DV.Spell.PassiveSpellcraft",
+      { name: identity.spellName ?? "?", dc, ...passiveSummary({ hits, misses }) }));
+  }
+  return { hits, misses };
+}
+
+/**
+ * The acting token's document for an action use: its token, else the actor's
+ * first active token.
+ * @param {object} actionUse
+ * @returns {object|null}
+ */
+function actingTokenDoc(actionUse) {
+  const token = actionUse?.token ?? null;
+  if ( token ) return token.document ?? token;
+  try { return actionUse?.actor?.getActiveTokens?.()?.[0]?.document ?? null; }
+  catch ( _ ) { return null; }
+}
+
+/**
+ * pf1PostActionUse handler (0.8.0, TD-48 c): an undetected creature's attack or
+ * spell (masked casts included; message is null for them) makes its targeted
+ * PCs' players spot it, source "affected". Not cancellable; returns undefined.
+ * @param {object} actionUse
+ */
+export function onPostActionUse(actionUse) {
+  try {
+    if ( !isActiveGMClient() || !setting(SETTINGS.perceptionEnabled) ) return;
+    const doc = actingTokenDoc(actionUse);
+    const sceneId = doc?.parent?.id;
+    const tokenId = doc?.id;
+    if ( !sceneId || !tokenId ) return;
+    const gate = getPerceptionGate(sceneId, tokenId);
+    if ( !gate || (gate.state !== "undetected") ) return;
+    const targetActors = Array.from(actionUse?.shared?.targets ?? [], t => t?.document?.actor ?? t?.actor)
+      .filter(Boolean);
+    const spotted = gate.spottedBy ?? {};
+    const aware = affectedWatchers({ users: game.users, targetActors }).filter(w => !spotted[w.userId]);
+    if ( !aware.length ) return;
+    const round = game.combat?.round ?? null;
+    (async () => {
+      for ( const w of aware ) {
+        await markSpotted(sceneId, tokenId, w.userId, { actorId: w.actorId, actorName: w.actorName, round, source: "affected" });
+      }
+      syncPerceptionTokens();
+      ui.notifications?.info(game.i18n.format("PF15DV.Notify.AffectedSpotted",
+        { name: doc.name ?? "?", names: aware.map(w => w.actorName).join(", ") }));
+    })().catch(err => console.error(`${MODULE_ID} | affected spot failed`, err));
+  } catch ( err ) {
+    console.error(`${MODULE_ID} | onPostActionUse error`, err);
+  }
 }

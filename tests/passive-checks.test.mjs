@@ -74,3 +74,70 @@ test("runPerceptionPassive skips an already-spotted user", async () => {
   await checks.runPerceptionPassive({ sceneId: "S", tokenId: "H" });
   assert.equal(stub.registry().perception["S:H"].spottedBy.u1.source, "perception");
 });
+
+const sage = pc("aS", "Sage", "u1", { spl: { mod: 8, rank: 5 } });
+const settle = () => new Promise(r => setTimeout(r, 5));
+
+async function maskedCast() {
+  await state.markMasked("c1");
+  await state.setHiddenSpellIdentity("c1", { spellName: "Magic Missile", school: "evo", dc: 16, casterSceneId: "S", casterTokenId: "C" });
+}
+
+test("spellcraft passive identifies and whispers the trained watcher", async () => {
+  const s = fresh([{ id: "C", actor: npc("aC", "Cultist") }, { id: "G", actor: sage }]);
+  await maskedCast();
+  await checks.runSpellcraftPassive("c1");
+  assert.equal(s.registry().spellcasting.c1.identifiedBy.u1.source, "passive");
+  const reveal = s.created.find(m => m.flags?.["pf15-discovery-veil"]?.kind === "spellReveal");
+  assert.deepEqual(reveal?.whisper, ["u1"]);
+  assert.ok(s.notes.some(n => n.key === "PF15DV.Spell.PassiveSpellcraft"));
+});
+
+test("spellcraft passive skips a watcher who hasn't spotted an undetected caster", async () => {
+  const s = fresh([{ id: "C", actor: npc("aC", "Cultist") }, { id: "G", actor: sage }]);
+  await maskedCast();
+  await state.markUndetected("S", "C");
+  await checks.runSpellcraftPassive("c1");
+  assert.deepEqual(s.registry().spellcasting.c1.identifiedBy, {});
+  assert.equal(s.created.filter(m => m.flags?.["pf15-discovery-veil"]?.kind === "spellReveal").length, 0);
+});
+
+const attack = (targets) => ({ token: { document: { id: "H", parent: { id: "S" } } }, shared: { targets } });
+
+test("affected spots the targeted PC's player only", async () => {
+  const s = fresh([{ id: "H", actor: npc("aH", "Goblin") }, { id: "O", actor: oswald }, { id: "P", actor: pants }]);
+  await state.markUndetected("S", "H");
+  checks.onPostActionUse(attack([{ document: { actor: oswald } }]));
+  await settle();
+  const by = s.registry().perception["S:H"].spottedBy;
+  assert.equal(by.u1.source, "affected");
+  assert.equal(by.u2, undefined);
+  assert.ok(s.notes.some(n => n.key === "PF15DV.Notify.AffectedSpotted"));
+});
+
+test("affected keeps an existing spot's source", async () => {
+  const s = fresh([{ id: "H", actor: npc("aH", "Goblin") }, { id: "O", actor: oswald }]);
+  await state.markUndetected("S", "H");
+  await state.markSpotted("S", "H", "u1", { source: "perception" });
+  checks.onPostActionUse(attack([{ document: { actor: oswald } }]));
+  await settle();
+  assert.equal(s.registry().perception["S:H"].spottedBy.u1.source, "perception");
+});
+
+test("affected does nothing for a token with no gate", async () => {
+  const s = fresh([{ id: "H", actor: npc("aH", "Goblin") }, { id: "O", actor: oswald }]);
+  const before = s.writes();
+  assert.equal(checks.onPostActionUse(attack([{ document: { actor: oswald } }])), undefined);
+  await settle();
+  assert.equal(s.writes(), before);
+});
+
+test("onPostActionUse on a non-active GM writes nothing", async () => {
+  const s = fresh([{ id: "H", actor: npc("aH", "Goblin") }, { id: "O", actor: oswald }]);
+  await state.markUndetected("S", "H");
+  const before = s.writes();
+  game.users.activeGM = { id: "gm2", isGM: true };
+  checks.onPostActionUse(attack([{ document: { actor: oswald } }]));
+  await settle();
+  assert.equal(s.writes(), before);
+});
