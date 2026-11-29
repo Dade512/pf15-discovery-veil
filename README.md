@@ -99,7 +99,7 @@ Whispers are private at the table, not from a browser console: Foundry 13 delive
   same active-GM-gated getters that fail closed elsewhere); the panel is built from the safe public
   registry and never writes a secret into the DOM. It refreshes live when a player's roll succeeds.
 - **Sources (0.8.0):** each spotted / identified name shows how they found out: **roll**, **passive**,
-  **affected** or **manual**.
+  **affected** (0.8.0 only) or **manual**.
 - **Clear resolved (0.8.0):** one button removes what is finished: gates revealed to everyone, gates
   whose token or chat card is gone, and leftover hidden DCs / identities. It keeps every live gate
   (an undetected token that still exists, a masked cast whose card is still in chat), keeps a revealed
@@ -108,7 +108,7 @@ Whispers are private at the table, not from a browser console: Foundry 13 delive
 ## Passive Discovery (0.8.0)
 
 A passive score is **10 + the skill modifier**, a floor per watcher. A DC at or below it is noticed
-with no roll; above it, the player is asked to roll as before.
+with no roll (ties go to the watcher, for rolls too); above it, the player is asked to roll as before.
 
 - **Watchers** are players whose PC has a token on the same scene, each judged on their best such PC.
 - **Perception.** **Mark Undetected** rolls the creature's Stealth for you, with no chat card, and
@@ -117,11 +117,21 @@ with no roll; above it, the player is asked to roll as before.
   listing who spotted it and who didn't. **Request a Perception check** then lists only the players
   who haven't spotted it, and changing the DC there re-runs the passive check first.
 - **Spellcraft.** When a cast is masked, every watcher trained in Spellcraft whose passive meets
-  15 + spell level is told the spell right away (the same whisper as a successful roll). A player
-  who hasn't spotted an **undetected** caster can't identify what it casts. Changing the DC in
-  **Request Spellcraft** re-runs the check.
-- **Spotted when affected.** When an undetected creature attacks or casts at a PC, that PC's player
-  spots it, including on that very attack. Nobody else does.
+  15 + spell level is told the spell right away (the same whisper as a successful roll). Only
+  players who **perceived the casting** count, and that is fixed **at the moment of casting**
+  (0.8.2): a player who hadn't spotted an **undetected** caster can't identify that spell later,
+  even once the caster is revealed, and being the spell's target doesn't count. A target who didn't
+  perceive the casting may try **Knowledge (arcana), DC 25 + spell level** after its save (canon);
+  call for that roll yourself. Changing the DC in **Request Spellcraft** re-runs the check for the
+  players who perceived the casting; the request button itself stays a manual GM tool.
+- **Attacking reveals it (0.8.2).** When an undetected creature attacks — any action with an
+  attack, a save or damage that isn't personal, hit or miss, with or without a target, masked spells
+  included — it is **revealed to everyone**, exactly as **Reveal to all** (token and tracker row come
+  back; Foundry's vision then decides who actually sees it). If it has PF1's **Invisible** condition
+  it stays unseen and you get a note: a creature it struck in melee knows its square until it moves.
+  **Sniping** (canon: one ranged attack from at least 10 ft, then Stealth to hide again, 1 action, at
+  –20) is yours to run: **Clear**, then **Shift-click Mark Undetected** and type the new Stealth
+  result; the passive check runs against it at once.
 - **Hidden information rolls** (world setting, off by default): Perception and Spellcraft requests
   ask for a **blind** roll, so the player rolls without seeing the result. pf1's roll dialog
   pre-selects it; the player can still change it. For dice that match, set Dice So Nice's **ghost
@@ -132,8 +142,17 @@ with no roll; above it, the player is asked to roll as before.
 
 ## Current Status
 
-Version `0.8.1` (Foundry `13.351` / PF1 `11.11`):
+Version `0.8.2` (Foundry `13.351` / PF1 `11.11`):
 
+- **Every Eye Turns (0.8.2)** — the rules-checked TD-48 rulings (2026-11-29):
+  - **Attacking reveals it to everyone:** an undetected creature's attack (attack, save or damage,
+    hit or miss, any target or none) reveals it globally, as **Reveal to all**. An attacker with
+    PF1's Invisible condition is not revealed; the GM gets a note. Replaces 0.8.0's "spotted when
+    affected", which revealed it only to the PCs it targeted.
+  - **Spellcraft needs the casting perceived, at cast time:** who perceived it is recorded when the
+    spell is masked, and later passive checks use that list. Being targeted no longer counts (the
+    target's route is Knowledge (arcana), DC 25 + level, run by the GM). Casts masked before
+    0.8.2 keep the old rule: whether the player has spotted the caster now.
 - **Seen When Spotted (0.8.1)** — fix: a player who had spotted an undetected creature could not see
   its token. Foundry 13 prepares a hidden token with opacity 0 on player screens, and the module's
   display override (since 0.2.0) made the token visible without restoring its opacity, so it drew
