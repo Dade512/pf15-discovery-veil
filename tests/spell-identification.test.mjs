@@ -195,3 +195,27 @@ test("a damaging masked card keeps its Request Spellcraft button", async () => {
   assert.deepEqual(buttons.filter(t => t.startsWith("PF15DV.Spell.Apply")).length, 3);
   delete globalThis.HTMLElement; delete globalThis.document;
 });
+
+test("a masked cast records who perceived the casting at that moment", async () => {
+  installStub({ settings: SETTINGS, registry: { perception: {
+    "S:C": { state: "undetected", priorHidden: false, hiddenByModule: true, spottedBy: { u2: {} }, combatantHides: [] }
+  } } });
+  const a = au(-1);
+  a.token = { document: { id: "C", parent: { id: "S" } } };
+  spell.onPreActionUse(a);
+  spell.onPreDisplayActionUse(a);
+  await flush();
+  const [castId] = Object.keys(state.readPublicRegistry().spellcasting);
+  assert.deepEqual(state.getHiddenSpellIdentity(castId).perceivers, ["u2"]);
+});
+
+test("a visible caster's cast is perceived by everyone", async () => {
+  installStub({ settings: SETTINGS });
+  const a = au(-1);
+  a.token = { document: { id: "C", parent: { id: "S" } } };
+  spell.onPreActionUse(a);
+  spell.onPreDisplayActionUse(a);
+  await flush();
+  const [castId] = Object.keys(state.readPublicRegistry().spellcasting);
+  assert.equal(state.getHiddenSpellIdentity(castId).perceivers, null);
+});

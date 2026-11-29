@@ -11,10 +11,11 @@
  *    on the scene has passive >= DC (source "passive").
  *  - Spellcraft: once a cast is masked, every trained watcher on the caster's
  *    scene whose passive >= 15 + level is identified (source "passive") and
- *    whispered the spell, unless the caster is undetected and that player has
- *    not spotted it.
- *  - Affected: when an undetected creature's action targets PCs, their players
- *    spot it (source "affected"); nobody else does.
+ *    whispered the spell, if they perceived the casting when it was cast
+ *    (0.8.2: the list is frozen at cast time; being targeted doesn't count).
+ *  - Attack reveal (0.8.2, Rules C3): an undetected creature that attacks, hit
+ *    or miss, is revealed to everyone (the HUD's Reveal to all), unless it is
+ *    invisible — then the GM is told and nothing is revealed.
  *
  * The decisions are the pure functions in passive-rules.mjs; this file reads
  * the documents and does the writes. Every write is active-GM only.
@@ -27,9 +28,11 @@ import {
 } from "./state.mjs";
 import { syncPerceptionTokens } from "./rendering.mjs";
 import {
-  stealthTotal, sceneWatchers, passivePass, passiveSummary, perceivesCaster, affectedWatchers,
-  isAffectingAction
+  stealthTotal, sceneWatchers, passivePass, passiveSummary, perceivedCasting, attackOutcome
 } from "./passive-rules.mjs";
+// Cycle with perception-gate.mjs (it imports seedPerceptionDC): safe, both
+// sides use the import only at call time.
+import { revealGloballyAction } from "./perception-gate.mjs";
 // Cycle with spell-identification.mjs (it imports runSpellcraftPassive): safe,
 // both sides use the import only at call time.
 import { revealSpellToUser } from "./spell-identification.mjs";
@@ -141,13 +144,13 @@ export async function runPerceptionPassive({ sceneId, tokenId }) {
 /**
  * The passive Spellcraft pass for a masked cast: every trained watcher on the
  * caster's scene whose best trained PC has 10 + Spellcraft >= the hidden DC is
- * identified (source "passive") and whispered the spell. A watcher who has not
- * spotted an undetected caster is skipped. Active GM only.
+ * identified (source "passive") and whispered the spell. Only watchers who
+ * perceived the casting count: the cast-time list (0.8.2), else, for a cast
+ * masked before 0.8.2, whether they have spotted the caster now. Active GM only.
  * @param {string} castId
- * @param {{alsoPerceive?: Iterable<string>}} [opts]  user ids this cast affects (they perceive it)
  * @returns {Promise<{hits:object[], misses:object[]}|null>}
  */
-export async function runSpellcraftPassive(castId, { alsoPerceive = [] } = {}) {
+export async function runSpellcraftPassive(castId) {
   if ( !isActiveGMClient() || !setting(SETTINGS.spellcraftEnabled) ) return null;
   const gate = getSpellGate(castId);
   if ( !gate || (gate.state !== "masked") ) return null;
@@ -159,13 +162,9 @@ export async function runSpellcraftPassive(castId, { alsoPerceive = [] } = {}) {
   if ( !scene ) return null;
   const casterTokenId = identity.casterTokenId ?? null;
   const casterGate = casterTokenId ? getPerceptionGate(sceneId, casterTokenId) : null;
-  // Review I-2 ruling: a player this cast affects perceives the casting
-  // (canon: awareness arrives the moment you are affected). Taken from the
-  // cast itself, so it does not depend on when the affected spot is written.
-  const affected = new Set(alsoPerceive);
   const watchers = sceneWatchers({
     users: game.users, tokens: scene.tokens, skillKey: "spl", trained: true, excludeTokenId: casterTokenId
-  }).filter(w => affected.has(w.userId) || perceivesCaster(casterGate, w.userId));
+  }).filter(w => perceivedCasting(identity.perceivers, casterGate, w.userId));
   const { hits, misses } = passivePass({ watchers, dc, resolved: Object.keys(gate.identifiedBy ?? {}) });
   const round = game.combat?.round ?? null;
   for ( const w of hits ) {
@@ -193,26 +192,24 @@ function actingTokenDoc(actionUse) {
 }
 
 /**
- * The players an action affects: the owners of the PCs it targets, when the
- * action makes an attack, calls for a save or deals damage and is not personal
- * range (review I-1). Empty for anything else.
- * @param {object} actionUse
- * @returns {Array<{userId:string, actorId:string, actorName:string}>}
+ * True when the acting actor has PF1's Invisible condition.
+ * @param {object|null} actor
+ * @returns {boolean}
  */
-export function affectedFor(actionUse) {
-  if ( !isAffectingAction(actionUse?.action ?? null) ) return [];
-  const targetActors = Array.from(actionUse?.shared?.targets ?? [], t => t?.document?.actor ?? t?.actor)
-    .filter(Boolean);
-  return affectedWatchers({ users: game.users, targetActors });
+function isInvisible(actor) {
+  try { return !!(actor?.statuses?.has?.("invisible") || actor?.system?.conditions?.invisible); }
+  catch ( _ ) { return false; }
 }
 
 /**
- * pf1PostActionUse handler (0.8.0, TD-48 c): an undetected creature's attack or
- * spell (masked casts included; message is null for them) makes its targeted
- * PCs' players spot it, source "affected". The hook fires only on the acting
- * client, and the spot needs no private data, so any GM client writes it
- * (review I-3: an assistant GM's creature counts too). Not cancellable;
- * returns undefined.
+ * pf1PostActionUse handler (0.8.2, Rules C3): an undetected creature that
+ * attacks — an action with an attack, save or damage, not personal, hit or
+ * miss, with or without a target — is revealed to everyone, exactly as the
+ * HUD's "Reveal to all" (token and tracker row un-hidden; Foundry's vision then
+ * decides who sees it). An invisible attacker stays unseen: the GM is told and
+ * narrates its square. Masked casts count (message is null for them). Any GM
+ * client acts (an assistant GM's creature counts). Not cancellable; returns
+ * undefined.
  * @param {object} actionUse
  */
 export function onPostActionUse(actionUse) {
@@ -224,18 +221,15 @@ export function onPostActionUse(actionUse) {
     if ( !sceneId || !tokenId ) return;
     const gate = getPerceptionGate(sceneId, tokenId);
     if ( !gate || (gate.state !== "undetected") ) return;
-    const spotted = gate.spottedBy ?? {};
-    const aware = affectedFor(actionUse).filter(w => !spotted[w.userId]);
-    if ( !aware.length ) return;
-    const round = game.combat?.round ?? null;
-    (async () => {
-      for ( const w of aware ) {
-        await markSpotted(sceneId, tokenId, w.userId, { actorId: w.actorId, actorName: w.actorName, round, source: "affected" });
-      }
-      syncPerceptionTokens();
-      ui.notifications?.info(game.i18n.format("PF15DV.Notify.AffectedSpotted",
-        { name: doc.name ?? "?", names: aware.map(w => w.actorName).join(", ") }));
-    })().catch(err => console.error(`${MODULE_ID} | affected spot failed`, err));
+    const outcome = attackOutcome({ action: actionUse?.action ?? null, invisible: isInvisible(actionUse?.actor) });
+    if ( outcome === "none" ) return;
+    if ( outcome === "invisible" ) {
+      ui.notifications?.info(game.i18n.format("PF15DV.Notify.InvisibleAttack", { name: doc.name ?? "?" }));
+      return;
+    }
+    revealGloballyAction(doc)
+      .then(() => ui.notifications?.info(game.i18n.format("PF15DV.Notify.AttackRevealed", { name: doc.name ?? "?" })))
+      .catch(err => console.error(`${MODULE_ID} | attack reveal failed`, err));
   } catch ( err ) {
     console.error(`${MODULE_ID} | onPostActionUse error`, err);
   }

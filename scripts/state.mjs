@@ -551,6 +551,11 @@ export async function setHiddenSpellIdentity(castId, identity = {}) {
       // watcher scope and undetected-caster check. Private like the rest.
       casterSceneId: (typeof identity.casterSceneId === "string") ? identity.casterSceneId : null,
       casterTokenId: (typeof identity.casterTokenId === "string") ? identity.casterTokenId : null,
+      // 0.8.2 (Rules C2): who perceived the casting when it was cast — user ids,
+      // or null for everyone. Absent (undefined) when the caller did not say.
+      ...(Array.isArray(identity.perceivers)
+        ? { perceivers: identity.perceivers.filter(id => typeof id === "string") }
+        : (identity.perceivers === null ? { perceivers: null } : {})),
       mechanics: (identity.mechanics && typeof identity.mechanics === "object")
         ? foundry.utils.deepClone(identity.mechanics) : null
     };

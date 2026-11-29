@@ -134,19 +134,44 @@ export function perceivesCaster(gate, userId) {
 }
 
 /**
- * The players made aware by being affected: per non-GM user, the first targeted
- * actor that is player-owned and owned by them.
- * @param {{users: Iterable<object>, targetActors: object[]}} args
- * @returns {Array<{userId:string, actorId:string, actorName:string}>}
+ * Who perceived a casting, frozen at cast time (0.8.2, Rules C2: Spellcraft
+ * identifies a spell *as it is cast*). null when the caster was not an
+ * undetected creature (everyone perceived it); otherwise the user ids who had
+ * spotted it. A spell's target is not on the list by being targeted.
+ * @param {object|null} gate  the caster token's perception gate at cast time
+ * @returns {string[]|null}
  */
-export function affectedWatchers({ users, targetActors }) {
-  const out = [];
-  for ( const user of users ?? [] ) {
-    if ( !user || user.isGM ) continue;
-    const actor = (targetActors ?? []).find(a => a?.hasPlayerOwner && a.testUserPermission?.(user, "OWNER"));
-    if ( actor ) out.push({ userId: user.id, actorId: actor.id, actorName: actor.name });
-  }
-  return out;
+export function castPerceivers(gate) {
+  if ( !gate || (gate.state !== "undetected") ) return null;
+  return Object.keys(gate.spottedBy ?? {});
+}
+
+/**
+ * Did this user perceive the casting? Uses the cast-time list when the cast
+ * recorded one (an array, or null for everyone); a cast masked before 0.8.2
+ * has none, so the caster's gate as it is now decides.
+ * @param {string[]|null|undefined} perceivers
+ * @param {object|null} gate  the caster token's perception gate now
+ * @param {string} userId
+ * @returns {boolean}
+ */
+export function perceivedCasting(perceivers, gate, userId) {
+  if ( Array.isArray(perceivers) ) return perceivers.includes(userId);
+  if ( perceivers === null ) return true;
+  return perceivesCaster(gate, userId);
+}
+
+/**
+ * What an undetected creature's action does to its hiding (0.8.2, Rules C3):
+ * an attack, hit or miss, reveals it to everyone ("reveal"), unless it is
+ * invisible ("invisible": it stays unseen, the GM narrates its square); an
+ * action with no attack, save or damage, or a personal one, does nothing.
+ * @param {{action: object|null, invisible: boolean}} args
+ * @returns {"reveal"|"invisible"|"none"}
+ */
+export function attackOutcome({ action, invisible }) {
+  if ( !isAffectingAction(action) ) return "none";
+  return invisible ? "invisible" : "reveal";
 }
 
 /**

@@ -43,7 +43,7 @@ Hooks.on("pf1PreActionUse", onPreActionUse);
 Hooks.on("pf1PreDisplayActionUse", onPreDisplayActionUse);
 Hooks.on("renderChatMessageHTML", onRenderChatMessageHTML);
 
-// 0.8.0 (TD-48 c): an undetected creature's action reveals it to the PCs it targets.
+// 0.8.2 (Rules C3): an undetected creature's attack reveals it to everyone (not if invisible).
 Hooks.on("pf1PostActionUse", onPostActionUse);
 
 // 0.6.0 shared discovery UI: GM-only token scene-control button to open the panel.

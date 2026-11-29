@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   SPOT_SOURCES, IDENTIFY_SOURCES, cleanSource, sourceLabelKey, passiveScore, passiveBeats, stealthTotal,
-  sceneWatchers, passivePass, perceivesCaster, affectedWatchers, passiveSummary, isAffectingAction
+  sceneWatchers, passivePass, perceivesCaster, passiveSummary, isAffectingAction,
+  castPerceivers, perceivedCasting, attackOutcome
 } from "../scripts/passive-rules.mjs";
 
 const pc = (id, name, owner, skills, hasPlayerOwner = true) => ({
@@ -56,12 +57,30 @@ test("perceivesCaster", () => {
   assert.equal(perceivesCaster({ state: "undetected", spottedBy: {} }, "u1"), false);
 });
 
-test("affectedWatchers ignores NPC targets and empty targets", () => {
-  const npc = pc("aN", "Wolf", "gm", {}, false);
-  assert.deepEqual(affectedWatchers({ users, targetActors: [npc] }), []);
-  assert.deepEqual(affectedWatchers({ users, targetActors: [] }), []);
-  const two = [pc("a1", "Oswald", "u1", {}), pc("a2", "Pants", "u1", {})];
-  assert.deepEqual(affectedWatchers({ users, targetActors: two }), [{ userId: "u1", actorId: "a1", actorName: "Oswald" }]);
+test("castPerceivers: everyone for a visible caster, only spotters for an undetected one", () => {
+  assert.equal(castPerceivers(null), null);
+  assert.equal(castPerceivers({ state: "globallyRevealed", spottedBy: { u1: {} } }), null);
+  assert.deepEqual(castPerceivers({ state: "undetected", spottedBy: {} }), []);
+  assert.deepEqual(castPerceivers({ state: "undetected", spottedBy: { u2: {}, u1: {} } }).sort(), ["u1", "u2"]);
+});
+
+test("perceivedCasting uses the cast-time list, else the caster's gate now", () => {
+  const hidden = { state: "undetected", spottedBy: {} };
+  assert.equal(perceivedCasting([], null, "u1"), false);                // frozen: nobody saw it
+  assert.equal(perceivedCasting(["u1"], hidden, "u1"), true);
+  assert.equal(perceivedCasting(["u1"], hidden, "u2"), false);
+  assert.equal(perceivedCasting(null, hidden, "u1"), true);             // frozen: caster was visible
+  assert.equal(perceivedCasting(undefined, hidden, "u1"), false);       // pre-0.8.2 cast: gate now
+  assert.equal(perceivedCasting(undefined, null, "u1"), true);
+});
+
+test("attackOutcome: reveal, invisible, or nothing", () => {
+  assert.equal(attackOutcome({ action: { hasAttack: true }, invisible: false }), "reveal");
+  assert.equal(attackOutcome({ action: { hasSave: true }, invisible: false }), "reveal");
+  assert.equal(attackOutcome({ action: { hasAttack: true }, invisible: true }), "invisible");
+  assert.equal(attackOutcome({ action: { hasAttack: false }, invisible: false }), "none");
+  assert.equal(attackOutcome({ action: { hasDamage: true, range: { units: "personal" } }, invisible: false }), "none");
+  assert.equal(attackOutcome({ action: null, invisible: true }), "none");
 });
 
 test("cleanSource and sourceLabelKey", () => {

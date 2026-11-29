@@ -59,3 +59,13 @@ test("identity keeps the caster ref", async () => {
   const id = state.getHiddenSpellIdentity("c1");
   assert.deepEqual([id.casterSceneId, id.casterTokenId], ["S", "T"]);
 });
+
+test("identity keeps the cast-time perceivers: a list, null for everyone, absent when unknown", async () => {
+  installStub();
+  await state.setHiddenSpellIdentity("c1", { spellName: "X", perceivers: ["u2", 7, "u1"] });
+  await state.setHiddenSpellIdentity("c2", { spellName: "Y", perceivers: null });
+  await state.setHiddenSpellIdentity("c3", { spellName: "Z" });
+  assert.deepEqual(state.getHiddenSpellIdentity("c1").perceivers, ["u2", "u1"]);
+  assert.equal(state.getHiddenSpellIdentity("c2").perceivers, null);
+  assert.equal(state.getHiddenSpellIdentity("c3").perceivers, undefined);
+});
