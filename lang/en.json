@@ -12,7 +12,7 @@
   "PF15DV.Settings.SpellPublicEffect.Hint": "When a non-player spell is masked, also show players a stripped effect line on the generic card — the save type (Fortitude/Reflex/Will), whether it is a spell attack, and whether it deals damage — so they know what to brace for. The spell's name, school, save DC, and damage amount are NEVER shown. On by default: showing the save type narrows which spell it could be, so turn it off if your table would rather not have that hint.",
   "PF15DV.Settings.DebugLogging.Name": "Discovery Veil Debug Logging",
   "PF15DV.Settings.DebugLogging.Hint": "Log discovery-gate diagnostics to the browser console.",
-  "PF15DV.Hud.MarkUndetected": "Mark undetected (Discovery Veil)",
+  "PF15DV.Hud.MarkUndetected": "Mark undetected (Discovery Veil) — Shift: type the Stealth DC",
   "PF15DV.Hud.RevealGlobally": "Reveal to all players",
   "PF15DV.Hud.ClearGate": "Clear discovery gate",
   "PF15DV.Hud.ManageSpotted": "Manage who has spotted this",
@@ -105,5 +105,12 @@
   "PF15DV.Panel.BtnRefresh": "Refresh",
   "PF15DV.Panel.FocusOtherScene": "That token is on another scene.",
   "PF15DV.Keybind.OpenPanel.Name": "Open Discovery Veil panel",
-  "PF15DV.Keybind.OpenPanel.Hint": "Toggle the GM panel listing active discovery gates (undetected creatures and masked spell casts)."
+  "PF15DV.Keybind.OpenPanel.Hint": "Toggle the GM panel listing active discovery gates (undetected creatures and masked spell casts).",
+  "PF15DV.Notify.PassiveNotActiveGM": "Only the active GM can roll the hidden Stealth DC; set it in Request Perception.",
+  "PF15DV.Notify.NoStealthDC": "No Stealth DC for {name}; set one in Request Perception.",
+  "PF15DV.Notify.PassivePerception": "{name} hides at {dc}. Passive spots: {spots}. Passive misses: {misses}.",
+  "PF15DV.Notify.AllResolved": "Everyone eligible has already spotted it.",
+  "PF15DV.Spell.AllIdentified": "Everyone eligible has already identified it.",
+  "PF15DV.Dialog.TypeDCTitle": "Hidden Stealth DC",
+  "PF15DV.Dialog.TypeDCLabel": "Stealth DC"
 }

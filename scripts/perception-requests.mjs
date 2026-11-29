@@ -20,6 +20,7 @@ import {
 } from "./state.mjs";
 import { syncPerceptionTokens } from "./rendering.mjs";
 import { createSkillBroker } from "./skill-request.mjs";
+import { runPerceptionPassive } from "./passive-checks.mjs";
 
 const broker = createSkillBroker({
   skillKey: "per",
@@ -48,8 +49,12 @@ const broker = createSkillBroker({
     if ( (dc !== null) && !stored ) {
       ui.notifications?.warn(game.i18n.localize("PF15DV.Notify.DCStoreFailed"));
     }
+    // 0.8.0 (TD-48 Q4): a changed DC re-runs the passive pass before anyone is prompted.
+    if ( (dc !== null) && stored ) await runPerceptionPassive(t);
     return true;
   },
+  // 0.8.0 (TD-48 D-3): players already spotted are not prompted.
+  resolvedUsers: (t) => Object.keys(getPerceptionGate(t.sceneId, t.tokenId)?.spottedBy ?? {}),
 
   requestPayload: (t) => ({ sceneId: t.sceneId, tokenId: t.tokenId }),
   readTarget: (p) => ({ sceneId: p.sceneId, tokenId: p.tokenId }),
@@ -76,7 +81,8 @@ const broker = createSkillBroker({
     rollPromptBody: "PF15DV.Dialog.RollPromptBody",
     resultNoDC: "PF15DV.Notify.ResultNoDC",
     resultSuccess: "PF15DV.Notify.ResultSuccess",
-    resultFail: "PF15DV.Notify.ResultFail"
+    resultFail: "PF15DV.Notify.ResultFail",
+    allResolved: "PF15DV.Notify.AllResolved"
   }
 });
 

@@ -46,6 +46,8 @@ const broker = createSkillBroker({
     }
     return true;
   },
+  // 0.8.0 (TD-48 D-3): players who already identified the spell are not prompted.
+  resolvedUsers: (t) => Object.keys(getSpellGate(t)?.identifiedBy ?? {}),
 
   requestPayload: (t) => ({ castId: t }),
   readTarget: (p) => p.castId,
@@ -72,7 +74,8 @@ const broker = createSkillBroker({
     rollPromptBody: "PF15DV.Spell.RollPromptBody",
     resultNoDC: "PF15DV.Spell.ResultNoDC",
     resultSuccess: "PF15DV.Spell.ResultSuccess",
-    resultFail: "PF15DV.Spell.ResultFail"
+    resultFail: "PF15DV.Spell.ResultFail",
+    allResolved: "PF15DV.Spell.AllIdentified"
   }
 });
 

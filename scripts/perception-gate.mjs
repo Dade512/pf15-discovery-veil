@@ -17,6 +17,7 @@ import { MODULE_ID, SETTINGS, CSS } from "./module-constants.mjs";
 import { getPerceptionGate, markUndetected, clearPerceptionGate, setGlobalReveal, markSpotted, unmarkSpotted, setHiddenPerceptionDC } from "./state.mjs";
 import { syncPerceptionTokens } from "./rendering.mjs";
 import { openPerceptionRequestDialog } from "./perception-requests.mjs";
+import { seedPerceptionDC } from "./passive-checks.mjs";
 
 /**
  * Resolve a TokenDocument to {sceneId, tokenId} or null.
@@ -86,7 +87,8 @@ export function onRenderTokenHUD(app, element) {
     const mark = makeHudButton("fa-eye-slash", game.i18n.localize("PF15DV.Hud.MarkUndetected"));
     mark.addEventListener("click", async event => {
       event.preventDefault(); event.stopPropagation();
-      await markUndetectedAction(tokenDoc); app.render();
+      // 0.8.0: Shift-click types the hidden Stealth DC instead of rolling it.
+      await markUndetectedAction(tokenDoc, { typeDC: event.shiftKey === true }); app.render();
     });
     column.appendChild(mark);
     return;
@@ -125,10 +127,13 @@ export function onRenderTokenHUD(app, element) {
 
 /**
  * Mark a token undetected: record prior hidden state + ownership, then set the
- * native hidden flag only if it was not already hidden.
+ * native hidden flag only if it was not already hidden. Then (0.8.0, TD-48 b)
+ * seed the hidden Stealth DC (rolled with no chat message, or typed on Shift)
+ * and run the passive Perception pass.
  * @param {object} tokenDoc
+ * @param {{typeDC?: boolean}} [opts]
  */
-async function markUndetectedAction(tokenDoc) {
+async function markUndetectedAction(tokenDoc, opts = {}) {
   const ref = refForDoc(tokenDoc);
   if ( !ref ) return;
   const priorHidden = (tokenDoc.hidden === true);
@@ -142,6 +147,7 @@ async function markUndetectedAction(tokenDoc) {
   if ( !priorHidden ) await tokenDoc.update({ hidden: true });
   for ( const c of combatants ) { if ( c.hidden !== true ) await c.update({ hidden: true }); }
   syncPerceptionTokens();
+  await seedPerceptionDC(ref, tokenDoc, opts);
 }
 
 /**

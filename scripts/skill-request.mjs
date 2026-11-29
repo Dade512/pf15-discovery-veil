@@ -93,6 +93,9 @@ function dlog(...args) {
  * @param {(target:any) => boolean} config.targetValid    guard a relayed target.
  * @param {(target:any) => string}  config.targetKey      target -> request-ledger key (0.7.9).
  * @param {(target:any, senderId:string, meta:object) => Promise<void>} config.onSuccess
+ * @param {(target:any) => Iterable<string>} [config.resolvedUsers]
+ *        User ids already spotted / identified for the target (0.8.0): left out of
+ *        the dialog, and dropped from the send if commitDC resolved them.
  * @param {object}   config.i18n            Localization keys (see usage below).
  * @returns {{registerSocket:Function, openRequestDialog:Function, actorForUser:Function, eligibleUsers:Function}}
  */
@@ -101,6 +104,12 @@ export function createSkillBroker(config) {
 
   /** Open request ids, in memory on the active GM (0.7.9, Q7). */
   const ledger = createRequestLedger(() => foundry.utils.randomID(16));
+
+  /** User ids already resolved for a target (0.8.0); none when the config omits it. */
+  const resolvedUsers = (target) => {
+    try { return Array.from(config.resolvedUsers?.(target) ?? []); }
+    catch ( _ ) { return []; }
+  };
 
   /* ---------- eligibility ---------- */
 
@@ -152,9 +161,16 @@ export function createSkillBroker(config) {
       ui.notifications?.warn(game.i18n.localize(i18n.notActiveGM));
       return;
     }
-    const users = eligibleUsers();
-    if ( !users.length ) {
+    const eligible = eligibleUsers();
+    if ( !eligible.length ) {
       ui.notifications?.warn(game.i18n.localize(i18n.noEligible));
+      return;
+    }
+    // 0.8.0 (TD-48 D-3): players already spotted / identified are not prompted.
+    const resolvedBefore = new Set(resolvedUsers(target));
+    const users = eligible.filter(u => !resolvedBefore.has(u.id));
+    if ( !users.length ) {
+      ui.notifications?.warn(game.i18n.localize(i18n.allResolved));
       return;
     }
     const currentDC = config.dc.get(target);
@@ -202,6 +218,9 @@ export function createSkillBroker(config) {
     if ( !result || (typeof result !== "object") ) return;
     const proceed = await config.commitDC(target, result.dc);
     if ( !proceed ) return;
+    // commitDC may re-run the passive pass (0.8.0); whoever it resolved is not prompted.
+    const resolvedAfter = new Set(resolvedUsers(target));
+    result.userIds = result.userIds.filter(id => !resolvedAfter.has(id));
     if ( !result.userIds.length ) return;
     dlog(`executeForUsers ${socketTypes.request}`, { userIds: result.userIds, target });
     // One send per user, each with its own one-use id (0.7.9 D-5).
